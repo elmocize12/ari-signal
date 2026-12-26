@@ -79,5 +79,6 @@ const csv=()=>"\ufeff구분,매수일,매수가,수량,손절가,익절가,매�
 $("#csv").onclick=()=>down("아리_매매기록.csv",csv(),"text/csv");$("#save").onclick=()=>down("아리_백업.json",JSON.stringify(T),"application/json");$("#load").onclick=()=>$("#file").click();
 const good=t=>t&&["모의","실전"].includes(t.kind)&&/^\d{4}-\d\d-\d\d$/.test(t.date)&&["price","qty","low","atr","stop","target"].every(k=>Number.isFinite(t[k])&&t[k]>0)&&(t.sell==null||Number.isFinite(t.sell)&&t.sell>0&&/^\d{4}-\d\d-\d\d$/.test(t.sellDate));
 $("#file").onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x)||!x.every(good))throw 0;if(confirm(`지금 기록 ${T.length}개를 백업의 ${x.length}개로 바꿀까요?`)){T=x;store()}}catch{alert("백업 파일을 읽을 수 없어요.")}e.target.value=""};
-draw();fetch("status.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(x=>{S=x;drawStatus();draw()}).catch(()=>$("#status").innerHTML='<div class="card warn">신호를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침하세요. 매매기록은 그대로 쓸 수 있어요.</div>');
+draw();const read=u=>fetch(u,{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()});
+(location.hostname.endsWith("github.io")?read("https://raw.githubusercontent.com/elmocize12/ari-signal/main/docs/status.json").catch(()=>read("status.json")):read("status.json")).then(x=>{S=x;drawStatus();draw()}).catch(()=>$("#status").innerHTML='<div class="card warn">신호를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침하세요. 매매기록은 그대로 쓸 수 있어요.</div>');
 </script></body></html>
