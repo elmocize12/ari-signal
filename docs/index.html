@@ -49,7 +49,7 @@ const dl=r=>"<dl>"+r.map(([a,b,c])=>`<dt>${a}</dt><dd class="${c||""}">${b}</dd>
 function store(){localStorage.setItem(KEY,JSON.stringify(T));draw()}
 function drawStatus(){
  if(!S)return;const p=S.signal,o=S.position;let t,d=[];
- if(p){t="매수 신호";d=[["다음 거래일 지정가",won(p.limit)],["손절가",won(p.stop)],["익절가 (종가 기준 예상)",won(p.target)]]}
+ if(p){t="매수 신호";d=[["매수","다음 거래일 시초가"],["손절가",won(p.stop)],["익절가 (종가 기준 예상)",won(p.target)]]}
  else if(o){t=o.exit_next?"다음 거래일 시초가에 매도":"모의 보유 중";d=[["매수가",won(o.price)],["손절가",won(tick(o.stop))],["익절가",won(tick(o.target))],["보유",o.days+" / 40거래일"]]}
  else if(S.trigger){t="바닥 확인, 반등 대기";d=[["바닥",won(S.bottom)],["종가가 이 값 이상이면 매수 신호",won(S.trigger)]]}
  else{t="매수 신호 없음";d=[["최근 20일 최저가",won(S.low20)],["RSI (35 이하 필요)",S.rsi]]}
@@ -60,11 +60,10 @@ function drawStatus(){
 function account(seed){let cash=seed,peak=seed,dd=0,log=[];const buy=(d,p)=>{const q=Math.floor(cash/p);log.push({d,k:"매수",p,q});return q};
  for(const x of S.trades){const q=buy(x.buy_date,x.buy),g=q*(x.sell-x.buy)-q*x.buy*COST;cash+=g;peak=Math.max(peak,cash);dd=Math.min(dd,cash/peak-1);log.push({d:x.sell_date,k:"매도",p:x.sell,q,why:x.why,g,r:x.ret,cash})}
  let q=0,total=cash;const o=S.position;if(o){q=buy(o.date,o.price);total=cash+q*(S.close-o.price)-q*o.price*COST;dd=Math.min(dd,total/peak-1)}
- for(const x of S.skips||[])log.push({d:x.date,k:"미체결",p:x.open,limit:x.limit});
  log=log.map((x,i)=>[x,i]).sort((a,b)=>b[0].d.localeCompare(a[0].d)||b[1]-a[1]).map(x=>x[0]);return{total,q,dd,log}}
 let seed=+localStorage.getItem("ari-seed")||1e8;
 function drawAuto(){if(!S)return;const a=account(seed),o=S.position,n=S.trades.length,w=S.trades.filter(x=>x.ret>0).length,r=a.total/seed-1;
- $("#model").innerHTML=`<h2>자동 모의매매</h2><p class="sub">${day(S.start)}부터 알림 신호를 그대로 따라 전액으로 사고파는 가상 계좌예요. 진짜 돈은 쓰지 않아요.</p><div class="card"><label>시작 금액<select id="seed">${[[1e6,"100만원"],[1e7,"1,000만원"],[1e8,"1억원"]].map(([v,t])=>`<option value="${v}"${v==seed?" selected":""}>${t}</option>`).join("")}</select></label>${dl([["지금 평가금액",won(a.total)],["수익률",pct(r),cls(r)],["최대 낙폭",pct(a.dd)],["완료",`${n}번 (${w}승 ${n-w}패)`],["보유",o?a.q.toLocaleString()+"주":"없음 (전액 현금)"],...(o?[["평균 매수가",won(o.price)],["손절가",won(tick(o.stop))],["익절가",won(tick(o.target))]]:[])])}</div><h2>매매 일지</h2><div class="card">${a.log.length?`<ul class="log">${a.log.map(x=>`<li><div class="head"><span>${day(x.d)} · ${x.k}${x.why?" ("+esc(x.why)+")":""}</span><span class="${cls(x.r)}">${x.r==null?"":pct(x.r)}</span></div><div class="sub">${x.k=="미체결"?`시초가 ${won(x.p)}이 지정가 ${won(x.limit)}보다 높아 사지 않음`:`${won(x.p)} × ${x.q.toLocaleString()}주`+(x.k=="매도"?` · 손익 ${x.g>=0?"+":""}${won(x.g)} · 잔고 ${won(x.cash)}`:"")}</div></li>`).join("")}</ul>`:"아직 매매가 없어요. 첫 신호가 나오면 자동으로 적혀요."}</div>`;
+ $("#model").innerHTML=`<h2>자동 모의매매</h2><p class="sub">${day(S.start)}부터 알림 신호를 그대로 따라 전액으로 사고파는 가상 계좌예요. 진짜 돈은 쓰지 않아요.</p><div class="card"><label>시작 금액<select id="seed">${[[1e6,"100만원"],[1e7,"1,000만원"],[1e8,"1억원"]].map(([v,t])=>`<option value="${v}"${v==seed?" selected":""}>${t}</option>`).join("")}</select></label>${dl([["지금 평가금액",won(a.total)],["수익률",pct(r),cls(r)],["최대 낙폭",pct(a.dd)],["완료",`${n}번 (${w}승 ${n-w}패)`],["보유",o?a.q.toLocaleString()+"주":"없음 (전액 현금)"],...(o?[["평균 매수가",won(o.price)],["손절가",won(tick(o.stop))],["익절가",won(tick(o.target))]]:[])])}</div><h2>매매 일지</h2><div class="card">${a.log.length?`<ul class="log">${a.log.map(x=>`<li><div class="head"><span>${day(x.d)} · ${x.k}${x.why?" ("+esc(x.why)+")":""}</span><span class="${cls(x.r)}">${x.r==null?"":pct(x.r)}</span></div><div class="sub">${`${won(x.p)} × ${x.q.toLocaleString()}주`+(x.k=="매도"?` · 손익 ${x.g>=0?"+":""}${won(x.g)} · 잔고 ${won(x.cash)}`:"")}</div></li>`).join("")}</ul>`:"아직 매매가 없어요. 첫 신호가 나오면 자동으로 적혀요."}</div>`;
  $("#seed").onchange=e=>{seed=+e.target.value;localStorage.setItem("ari-seed",seed);drawAuto();$("#seed").focus()}}
 for(const k of["auto","mine"])$("#t-"+k).onclick=()=>{for(const x of["auto","mine"]){$("#"+x).hidden=x!=k;$("#t-"+x).setAttribute("aria-selected",x==k)}};
 function stat(k){const c=T.filter(t=>t.kind==k&&t.sell).sort((a,b)=>a.sellDate<b.sellDate?-1:1);if(!c.length)return"";

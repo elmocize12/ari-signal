@@ -21,15 +21,13 @@ class T(unittest.TestCase):
         b = [x for x in B if x[0] <= "20261106"]
         s = c.status(b, datetime(2026, 11, 6, 16, tzinfo=c.KST), "20261016")
         self.assertEqual(c.message(s, "evening", "20261106")[0], "모의매매 익절")
-    def test_buy_and_skip_messages(self):
+    def test_buy_message_and_gap_open(self):
         at = lambda d, start: c.status([x for x in B if x[0] <= d], datetime.strptime(d+"16", "%Y%m%d%H").replace(tzinfo=c.KST), start)
         s = at("20261201", "20261107")
         self.assertEqual(s["position"]["price"], 2315)
         self.assertEqual(c.message(s, "evening", "20261201")[0], "모의매매 매수")
         s = at("20260515", "20260512")                       # 상한가 시작
-        self.assertEqual([x["open"] for x in s["skips"]], [5570]); self.assertIsNone(s["position"])
-        s["signal"] = None
-        self.assertEqual(c.message(s, "evening", "20260515")[0], "모의매매 미체결")
+        self.assertEqual(s["position"]["price"], 5570)        # 높게 시작해도 규칙대로 매수
     def test_now_flat(self):
         s = c.status(B, datetime(2026, 12, 26, tzinfo=c.KST))
         self.assertIsNone(s["signal"]); self.assertIsNone(s["position"]); self.assertEqual(s["trades"], [])

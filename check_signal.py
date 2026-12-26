@@ -36,16 +36,13 @@ def bottom(b, i):
     ok = k < i and b[k][3] <= min(x[3] for x in b[i-19:i+1]) and min(rsi(b, j) for j in range(i-9, i+1)) <= 35
     return k if ok else None
 
-def replay(b, start, skips=None):
-    """규칙대로 매매했을 때의 완료 거래, 보유, 내일 할 일.
-    skips 목록을 주면 알림의 지정가(+5%)보다 높게 시작한 날은 사지 않고 거기에 적는다."""
+def replay(b, start):
+    """규칙대로 매매했을 때의 완료 거래, 보유, 내일 할 일"""
     done, pos, pending = [], None, None
     for i in range(20, len(b)):
         day, o, h, l, c, _ = b[i]
         if pos and pos["exit_next"]:
             done.append(close(pos, day, o, "기한")); pos = None    # 청산 당일 종가부터 새 신호 확인
-        elif pending and skips is not None and o > tick(pending["close"]*1.05):
-            skips.append(dict(date=day, open=o, limit=tick(pending["close"]*1.05))); pending = None
         elif pending:
             stop = min(pending["low"]*.99, o*.97)
             pos = dict(date=day, price=o, low=pending["low"], stop=stop, target=o+3*pending["atr"], days=-1, exit_next=False)
@@ -72,30 +69,27 @@ def tick(p):
     return int(p//500*500)
 
 def status(b, now, start=START):
-    skips = []
-    done, pos, pend = replay(b, start, skips)
+    done, pos, pend = replay(b, start)
     i = len(b)-1; k = bottom(b, i); a = atr(b, i)
     if pend:
-        pend = {**pend, "limit": tick(pend["close"]*1.05), "stop": tick(pend["low"]*.99), "target": tick(pend["close"]+3*pend["atr"])}
+        pend = {**pend, "stop": tick(pend["low"]*.99), "target": tick(pend["close"]+3*pend["atr"])}
     return dict(name=NAME, code=CODE, updated=now.strftime("%Y-%m-%d %H:%M"), date=b[i][0], close=b[i][4],
                 change=b[i][4]/b[i-1][4]-1, rsi=round(rsi(b, i), 1), atr=round(a, 1), low20=min(x[3] for x in b[-20:]),
                 bottom=b[k][3] if k is not None else None, trigger=b[k][3]*1.15 if k is not None else None,
-                signal=pend, position=pos, trades=done, skips=skips, start=start)
+                signal=pend, position=pos, trades=done, start=start)
 
 def message(s, mode, today):
     won = lambda v: f"{v:,.0f}원"
     p, t = s["signal"], s["position"]
     if mode == "morning":
-        if p: return "오늘 09:00 매수 예정", f"08:30~08:59 KRX 지정가 {won(p['limit'])}. 09:00에 체결 안 되면 취소. 손절 {won(p['stop'])}"
+        if p: return "오늘 09:00 매수 예정", f"08:30~08:59에 KRX 시장가로 주문하면 시초가에 체결돼요. 손절 {won(p['stop'])}"
         if t and t["exit_next"]: return "오늘 09:00 기한 매도", "40거래일이 지났어요. 시초가 매도 예정"
         return None
     if s["date"] != today: return None                             # 휴장일
-    if p: return "매수 신호", f"종가 {won(p['close'])} / 바닥 {won(p['low'])}. 내일 지정가 {won(p['limit'])} 이하, 손절 {won(p['stop'])}, 익절 약 {won(p['target'])}"
+    if p: return "매수 신호", f"종가 {won(p['close'])} / 바닥 {won(p['low'])}. 내일 시초가에 매수, 손절 {won(p['stop'])}, 익절 약 {won(p['target'])}"
     if s["trades"] and s["trades"][-1]["sell_date"] == today:
         x = s["trades"][-1]; return f"모의매매 {x['why']}", f"{won(x['buy'])} → {won(x['sell'])} ({x['ret']:+.1%})"
     if t and t["date"] == today: return "모의매매 매수", f"시초가 {won(t['price'])}에 매수. 손절 {won(tick(t['stop']))}, 익절 {won(tick(t['target']))}"
-    if s["skips"] and s["skips"][-1]["date"] == today:
-        x = s["skips"][-1]; return "모의매매 미체결", f"시초가 {won(x['open'])}이 지정가 {won(x['limit'])}보다 높아 사지 않았어요"
     if t and t["exit_next"]: return "내일 기한 매도", "40거래일이 지났어요. 내일 시초가 매도 예정"
     return None
 
