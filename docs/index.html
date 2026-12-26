@@ -16,9 +16,12 @@ input,select{display:block;width:100%;min-height:46px;margin-top:4px;padding:8px
 button{min-height:46px;padding:8px 14px;font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button.key{background:var(--key);color:var(--on);border-color:var(--key)}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 [hidden]{display:none!important}:focus-visible{outline:3px solid var(--key);outline-offset:2px}.head{display:flex;justify-content:space-between;gap:8px;font-weight:600}
-</style></head><body><main>
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px}.tabs [aria-selected=true]{background:var(--key);color:var(--on);border-color:var(--key)}.log{list-style:none;margin:0;padding:0}.log li{padding:10px 0;border-top:1px solid var(--line)}.log li:first-child{border:0;padding-top:0}.log li:last-child{padding-bottom:0}</style></head><body><main>
 <h1>아리바이오홀딩스</h1><div id="status"><p class="sub">신호를 불러오는 중</p></div>
 <div id="alert"></div>
+<div class="tabs" role="tablist"><button role="tab" id="t-auto" aria-controls="auto" aria-selected="true">자동 모의매매</button><button role="tab" id="t-mine" aria-controls="mine" aria-selected="false">내 기록</button></div>
+<section id="auto" role="tabpanel" aria-labelledby="t-auto"><div id="model"></div></section>
+<section id="mine" role="tabpanel" aria-labelledby="t-mine" hidden>
 <h2>내 기록</h2><div id="stats"></div><div id="list"></div>
 <h2>매수 기록하기</h2>
 <form id="add" class="card">
@@ -30,10 +33,9 @@ button.key{background:var(--key);color:var(--on);border-color:var(--key)}.row{di
 <label>ATR (원)<input name="atr" type="number" inputmode="decimal" min="1" step="0.1" required></label>
 <p class="wide sub" id="calc">매수가, 바닥가, ATR을 넣으면 손절가와 익절가가 나와요.</p>
 <button class="key wide">기록 저장</button></form>
-<h2>규칙대로 했다면</h2><div id="model"></div>
 <h2>백업</h2><p class="sub">기록은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 백업하세요.</p>
 <div class="row"><button id="csv">엑셀용 CSV</button><button id="save">백업 저장</button><button id="load">백업 불러오기</button></div>
-<input id="file" type="file" accept="application/json" hidden aria-label="백업 파일">
+<input id="file" type="file" accept="application/json" hidden aria-label="백업 파일"></section>
 </main><script>
 const $=s=>document.querySelector(s),KEY="ari-trades",COST=.005;
 const won=v=>Math.round(v).toLocaleString("ko-KR")+"원",pct=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%",cls=v=>v>0?"up":v<0?"down":"";
@@ -53,8 +55,18 @@ function drawStatus(){
  else{t="매수 신호 없음";d=[["최근 20일 최저가",won(S.low20)],["RSI (35 이하 필요)",S.rsi]]}
  $("#status").innerHTML=`<div class="price">${won(S.close)}</div><p class="sub"><span class="${cls(S.change)}">${pct(S.change)}</span> · ${day(S.date)} 종가 · ${esc(S.updated)} 확인</p><div class="card"><div class="now">${t}</div>${dl(d)}</div>`;
  if((Date.now()-new Date(S.updated.replace(" ","T")+":00+09:00"))/864e5>4)$("#status").innerHTML+='<div class="card warn">4일 넘게 갱신이 없어요. 자동 확인이 멈췄는지 살펴보세요.</div>';
- const m=S.trades;$("#model").innerHTML=`<p class="sub">${day(S.start)}부터 신호를 그대로 따른 가상 매매예요.</p>`+(m.length?m.slice().reverse().map(x=>`<div class="card"><div class="head"><span>${day(x.buy_date)} ~ ${day(x.sell_date)}</span><span class="${cls(x.ret)}">${pct(x.ret)}</span></div><p class="sub">${won(x.buy)} → ${won(x.sell)} · ${esc(x.why)}</p></div>`).join(""):`<div class="card">아직 끝난 매매가 없어요.</div>`);
+ drawAuto();
  const f=$("#add");if(!f.atr.value)f.atr.value=p?p.atr.toFixed(1):o?((o.target-o.price)/3).toFixed(1):S.atr;if(!f.low.value&&(p||o||S.bottom))f.low.value=p?p.low:o?o.low:S.bottom}
+function account(seed){let cash=seed,peak=seed,dd=0,log=[];const buy=(d,p)=>{const q=Math.floor(cash/p);log.push({d,k:"매수",p,q});return q};
+ for(const x of S.trades){const q=buy(x.buy_date,x.buy),g=q*(x.sell-x.buy)-q*x.buy*COST;cash+=g;peak=Math.max(peak,cash);dd=Math.min(dd,cash/peak-1);log.push({d:x.sell_date,k:"매도",p:x.sell,q,why:x.why,g,r:x.ret,cash})}
+ let q=0,total=cash;const o=S.position;if(o){q=buy(o.date,o.price);total=cash+q*(S.close-o.price)-q*o.price*COST;dd=Math.min(dd,total/peak-1)}
+ for(const x of S.skips||[])log.push({d:x.date,k:"미체결",p:x.open,limit:x.limit});
+ log=log.map((x,i)=>[x,i]).sort((a,b)=>b[0].d.localeCompare(a[0].d)||b[1]-a[1]).map(x=>x[0]);return{total,q,dd,log}}
+let seed=+localStorage.getItem("ari-seed")||1e8;
+function drawAuto(){if(!S)return;const a=account(seed),o=S.position,n=S.trades.length,w=S.trades.filter(x=>x.ret>0).length,r=a.total/seed-1;
+ $("#model").innerHTML=`<h2>자동 모의매매</h2><p class="sub">${day(S.start)}부터 알림 신호를 그대로 따라 전액으로 사고파는 가상 계좌예요. 진짜 돈은 쓰지 않아요.</p><div class="card"><label>시작 금액<select id="seed">${[[1e6,"100만원"],[1e7,"1,000만원"],[1e8,"1억원"]].map(([v,t])=>`<option value="${v}"${v==seed?" selected":""}>${t}</option>`).join("")}</select></label>${dl([["지금 평가금액",won(a.total)],["수익률",pct(r),cls(r)],["최대 낙폭",pct(a.dd)],["완료",`${n}번 (${w}승 ${n-w}패)`],["보유",o?a.q.toLocaleString()+"주":"없음 (전액 현금)"],...(o?[["평균 매수가",won(o.price)],["손절가",won(tick(o.stop))],["익절가",won(tick(o.target))]]:[])])}</div><h2>매매 일지</h2><div class="card">${a.log.length?`<ul class="log">${a.log.map(x=>`<li><div class="head"><span>${day(x.d)} · ${x.k}${x.why?" ("+esc(x.why)+")":""}</span><span class="${cls(x.r)}">${x.r==null?"":pct(x.r)}</span></div><div class="sub">${x.k=="미체결"?`시초가 ${won(x.p)}이 지정가 ${won(x.limit)}보다 높아 사지 않음`:`${won(x.p)} × ${x.q.toLocaleString()}주`+(x.k=="매도"?` · 손익 ${x.g>=0?"+":""}${won(x.g)} · 잔고 ${won(x.cash)}`:"")}</div></li>`).join("")}</ul>`:"아직 매매가 없어요. 첫 신호가 나오면 자동으로 적혀요."}</div>`;
+ $("#seed").onchange=e=>{seed=+e.target.value;localStorage.setItem("ari-seed",seed);drawAuto();$("#seed").focus()}}
+for(const k of["auto","mine"])$("#t-"+k).onclick=()=>{for(const x of["auto","mine"]){$("#"+x).hidden=x!=k;$("#t-"+x).setAttribute("aria-selected",x==k)}};
 function stat(k){const c=T.filter(t=>t.kind==k&&t.sell).sort((a,b)=>a.sellDate<b.sellDate?-1:1);if(!c.length)return"";
  const w=c.filter(t=>ret(t.price,t.sell)>0).length,m=c.reduce((s,t)=>s+ret(t.price,t.sell)*t.price*t.qty,0),q=c.reduce((s,t)=>s*(1+ret(t.price,t.sell)),1)-1;
  return`<div class="card"><strong>${k}</strong>${dl([["완료",`${c.length}번 (${w}승 ${c.length-w}패)`],["손익",(m>=0?"+":"")+won(m),cls(m)],["누적 수익률 (매번 전액 기준)",pct(q),cls(q)]])}</div>`}
