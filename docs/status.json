@@ -1,0 +1,17 @@
+{
+ "name": "아리바이오홀딩스",
+ "code": "290690",
+ "updated": "2026-12-26 12:47",
+ "date": "20261224",
+ "close": 2175.0,
+ "change": -0.033333333333333326,
+ "rsi": 51.3,
+ "atr": 199.1,
+ "low20": 1999.0,
+ "bottom": null,
+ "trigger": null,
+ "signal": null,
+ "position": null,
+ "trades": [],
+ "start": "20261228"
+}

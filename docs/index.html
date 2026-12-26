@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>아리 매매기록</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f2;--card:#fff;--ink:#1b211e;--sub:#5d6862;--line:#d9ded9;--key:#17483d;--on:#fff;--up:#c22f2f;--down:#1f5fbf;--warn:#fff2d6}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--card:#1d2320;--ink:#ebefec;--sub:#a0aca5;--line:#343d38;--key:#8fd1bd;--on:#10231d;--up:#ff8a80;--down:#8ab8ff;--warn:#3d3015}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:560px;margin:auto;padding:20px 16px 48px}h1{font-size:18px;margin:0}h2{font-size:17px;margin:32px 0 10px}
+p{margin:6px 0}.sub{color:var(--sub);font-size:14px}.price{font-size:34px;font-weight:700;line-height:1.2;margin-top:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}.now{font-size:20px;font-weight:700}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:10px 0 0}dt{color:var(--sub)}dd{margin:0;text-align:right;font-weight:600}
+.up{color:var(--up)}.down{color:var(--down)}.warn{background:var(--warn)}
+form{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{font-size:14px;color:var(--sub);min-width:0}.wide{grid-column:1/-1}
+input,select{display:block;width:100%;min-height:46px;margin-top:4px;padding:8px 10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+button{min-height:46px;padding:8px 14px;font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button.key{background:var(--key);color:var(--on);border-color:var(--key)}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+[hidden]{display:none!important}:focus-visible{outline:3px solid var(--key);outline-offset:2px}.head{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+</style></head><body><main>
+<h1>아리바이오홀딩스</h1><div id="status"><p class="sub">신호를 불러오는 중</p></div>
+<div id="alert"></div>
+<h2>내 기록</h2><div id="stats"></div><div id="list"></div>
+<h2>매수 기록하기</h2>
+<form id="add" class="card">
+<label>구분<select name="kind"><option>모의</option><option>실전</option></select></label>
+<label>매수일<input name="date" type="date" required></label>
+<label>매수가 (원)<input name="price" type="number" inputmode="numeric" min="1" required></label>
+<label>수량 (주)<input name="qty" type="number" inputmode="numeric" min="1" required></label>
+<label>바닥가 (원)<input name="low" type="number" inputmode="numeric" min="1" required></label>
+<label>ATR (원)<input name="atr" type="number" inputmode="decimal" min="1" step="0.1" required></label>
+<p class="wide sub" id="calc">매수가, 바닥가, ATR을 넣으면 손절가와 익절가가 나와요.</p>
+<button class="key wide">기록 저장</button></form>
+<h2>규칙대로 했다면</h2><div id="model"></div>
+<h2>백업</h2><p class="sub">기록은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 백업하세요.</p>
+<div class="row"><button id="csv">엑셀용 CSV</button><button id="save">백업 저장</button><button id="load">백업 불러오기</button></div>
+<input id="file" type="file" accept="application/json" hidden aria-label="백업 파일">
+</main><script>
+const $=s=>document.querySelector(s),KEY="ari-trades",COST=.005;
+const won=v=>Math.round(v).toLocaleString("ko-KR")+"원",pct=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%",cls=v=>v>0?"up":v<0?"down":"";
+const day=s=>s.length==8?`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`:s;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const today=()=>new Date(Date.now()+9*36e5).toISOString().slice(0,10);
+let S=null,T=[];try{T=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
+const tick=p=>{const t=p<2000?1:p<5000?5:p<20000?10:p<50000?50:p<200000?100:500;return Math.floor(p/t)*t};
+const stopOf=(p,l)=>tick(Math.min(l*.99,p*.97)),targetOf=(p,a)=>tick(p+3*a),ret=(b,s)=>s/b-1-COST;
+const dl=r=>"<dl>"+r.map(([a,b,c])=>`<dt>${a}</dt><dd class="${c||""}">${b}</dd>`).join("")+"</dl>";
+function store(){localStorage.setItem(KEY,JSON.stringify(T));draw()}
+function drawStatus(){
+ if(!S)return;const p=S.signal,o=S.position;let t,d=[];
+ if(p){t="매수 신호";d=[["다음 거래일 지정가",won(p.limit)],["손절가",won(p.stop)],["익절가 (종가 기준 예상)",won(p.target)]]}
+ else if(o){t=o.exit_next?"다음 거래일 시초가에 매도":"모의 보유 중";d=[["매수가",won(o.price)],["손절가",won(tick(o.stop))],["익절가",won(tick(o.target))],["보유",o.days+" / 40거래일"]]}
+ else if(S.trigger){t="바닥 확인, 반등 대기";d=[["바닥",won(S.bottom)],["종가가 이 값 이상이면 매수 신호",won(S.trigger)]]}
+ else{t="매수 신호 없음";d=[["최근 20일 최저가",won(S.low20)],["RSI (35 이하 필요)",S.rsi]]}
+ $("#status").innerHTML=`<div class="price">${won(S.close)}</div><p class="sub"><span class="${cls(S.change)}">${pct(S.change)}</span> · ${day(S.date)} 종가 · ${esc(S.updated)} 확인</p><div class="card"><div class="now">${t}</div>${dl(d)}</div>`;
+ if((Date.now()-new Date(S.updated.replace(" ","T")+":00+09:00"))/864e5>4)$("#status").innerHTML+='<div class="card warn">4일 넘게 갱신이 없어요. 자동 확인이 멈췄는지 살펴보세요.</div>';
+ const m=S.trades;$("#model").innerHTML=`<p class="sub">${day(S.start)}부터 신호를 그대로 따른 가상 매매예요.</p>`+(m.length?m.slice().reverse().map(x=>`<div class="card"><div class="head"><span>${day(x.buy_date)} ~ ${day(x.sell_date)}</span><span class="${cls(x.ret)}">${pct(x.ret)}</span></div><p class="sub">${won(x.buy)} → ${won(x.sell)} · ${esc(x.why)}</p></div>`).join(""):`<div class="card">아직 끝난 매매가 없어요.</div>`);
+ const f=$("#add");if(!f.atr.value)f.atr.value=p?p.atr.toFixed(1):o?((o.target-o.price)/3).toFixed(1):S.atr;if(!f.low.value&&(p||o||S.bottom))f.low.value=p?p.low:o?o.low:S.bottom}
+function stat(k){const c=T.filter(t=>t.kind==k&&t.sell).sort((a,b)=>a.sellDate<b.sellDate?-1:1);if(!c.length)return"";
+ const w=c.filter(t=>ret(t.price,t.sell)>0).length,m=c.reduce((s,t)=>s+ret(t.price,t.sell)*t.price*t.qty,0),q=c.reduce((s,t)=>s*(1+ret(t.price,t.sell)),1)-1;
+ return`<div class="card"><strong>${k}</strong>${dl([["완료",`${c.length}번 (${w}승 ${c.length-w}패)`],["손익",(m>=0?"+":"")+won(m),cls(m)],["누적 수익률 (매번 전액 기준)",pct(q),cls(q)]])}</div>`}
+function drawAlert(){const c=T.filter(t=>t.sell).sort((a,b)=>a.sellDate<b.sellDate?-1:1);let out=[];
+ for(const k of["모의","실전"]){let q=1,m=1,l=0;for(const t of c.filter(t=>t.kind==k)){const r=ret(t.price,t.sell);q*=1+r;m=Math.max(m,q);l=r>0?0:l+1}
+  if(l>=3)out.push(`${k} ${l}연패 중이에요. 다음 매수 전에 쉬어 가세요.`);if(q/m-1<=-.2)out.push(`${k} 누적이 고점보다 ${((1-q/m)*100).toFixed(1)}% 내려왔어요.`)}
+ $("#alert").innerHTML=out.map(x=>`<div class="card warn">${x}</div>`).join("")}
+function draw(){drawAlert();$("#stats").innerHTML=stat("모의")+stat("실전");
+ $("#list").innerHTML=T.length?T.map((t,i)=>[t,i]).sort((a,b)=>a[0].date<b[0].date?1:-1).map(([t,i])=>{const r=t.sell?ret(t.price,t.sell):S?ret(t.price,S.close):null;
+ return`<div class="card"><div class="head"><span>${esc(t.kind)} · ${t.sell?"매도 완료":"보유 중"}</span><span class="${cls(r)}">${r==null?"":pct(r)}</span></div>${dl([["매수",`${esc(t.date)} · ${won(t.price)} × ${t.qty.toLocaleString()}주`],...(t.sell?[["매도",`${esc(t.sellDate)} · ${won(t.sell)}`]]:[["손절가",won(t.stop)],["익절가",won(t.target)]])])}<div class="row">${t.sell?"":`<button class="key" data-sell="${i}">매도 기록</button>`}<button data-del="${i}">삭제</button></div></div>`}).join(""):`<div class="card">아직 기록이 없어요. 아래에서 첫 매수를 적어 보세요.</div>`}
+$("#list").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.del){if(confirm("이 기록을 삭제할까요? 되돌릴 수 없어요.")){T.splice(+b.dataset.del,1);store()}return}
+ const i=+b.dataset.sell,c=b.closest(".card");
+ c.querySelector(".row").outerHTML=`<form style="margin-top:12px"><label>매도일<input name="d" type="date" value="${today()}" min="${esc(T[i].date)}" required></label><label>매도가 (원)<input name="p" type="number" inputmode="numeric" min="1" required></label><button class="key wide">매도 저장</button></form>`;
+ const f=c.querySelector("form");f.p.focus();f.onsubmit=v=>{v.preventDefault();T[i].sell=+f.p.value;T[i].sellDate=f.d.value;store()}};
+const f=$("#add");f.date.value=today();
+f.oninput=()=>{const p=+f.price.value,l=+f.low.value,a=+f.atr.value,q=+f.qty.value;if(!(p&&l&&a))return;const s=stopOf(p,l);
+ $("#calc").textContent=`손절 ${won(s)} (${pct(s/p-1)}), 익절 ${won(targetOf(p,a))}`+(q?`. 손절되면 약 ${won((p-s)*q+p*q*COST)} 손실`:"")};
+f.onsubmit=e=>{e.preventDefault();const p=+f.price.value;T.push({kind:f.kind.value,date:f.date.value,price:p,qty:+f.qty.value,low:+f.low.value,atr:+f.atr.value,stop:stopOf(p,+f.low.value),target:targetOf(p,+f.atr.value)});f.price.value=f.qty.value="";$("#calc").textContent="저장했어요.";store()};
+function down(n,s,t){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([s],{type:t}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}
+const csv=()=>"\ufeff구분,매수일,매수가,수량,손절가,익절가,매도일,매도가,수익률\r\n"+T.map(t=>[t.kind,t.date,t.price,t.qty,t.stop,t.target,t.sellDate||"",t.sell||"",t.sell?pct(ret(t.price,t.sell)):""].join()).join("\r\n");
+$("#csv").onclick=()=>down("아리_매매기록.csv",csv(),"text/csv");$("#save").onclick=()=>down("아리_백업.json",JSON.stringify(T),"application/json");$("#load").onclick=()=>$("#file").click();
+const good=t=>t&&["모의","실전"].includes(t.kind)&&/^\d{4}-\d\d-\d\d$/.test(t.date)&&["price","qty","low","atr","stop","target"].every(k=>Number.isFinite(t[k])&&t[k]>0)&&(t.sell==null||Number.isFinite(t.sell)&&t.sell>0&&/^\d{4}-\d\d-\d\d$/.test(t.sellDate));
+$("#file").onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x)||!x.every(good))throw 0;if(confirm(`지금 기록 ${T.length}개를 백업의 ${x.length}개로 바꿀까요?`)){T=x;store()}}catch{alert("백업 파일을 읽을 수 없어요.")}e.target.value=""};
+draw();fetch("status.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(x=>{S=x;drawStatus();draw()}).catch(()=>$("#status").innerHTML='<div class="card warn">신호를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침하세요. 매매기록은 그대로 쓸 수 있어요.</div>');
+</script></body></html>
